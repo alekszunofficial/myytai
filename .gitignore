@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+build/pyinstaller/
+dist/
+assets/ffmpeg
+assets/ffmpeg.exe
