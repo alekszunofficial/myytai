@@ -17,7 +17,8 @@ if not exist .venv\Scripts\python.exe (
 .venv\Scripts\python.exe -m PyInstaller ^
   --noconfirm --clean ^
   --onefile --windowed ^
-  --name YouTubeToMP3 ^
+  --name myytai ^
+  --icon "%CD%\assets\icon.ico" ^
   --collect-all yt_dlp ^
   --add-binary "%CD%\assets\ffmpeg.exe;assets" ^
   --distpath dist ^
@@ -26,4 +27,4 @@ if not exist .venv\Scripts\python.exe (
   app.py
 
 if errorlevel 1 exit /b 1
-echo Built: %CD%\dist\YouTubeToMP3.exe
+echo Built: %CD%\dist\myytai.exe

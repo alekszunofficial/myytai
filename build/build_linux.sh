@@ -19,7 +19,7 @@ fi
 "$PYTHON" -m PyInstaller \
   --noconfirm --clean \
   --onefile --windowed \
-  --name YouTubeToMP3 \
+  --name myytai \
   --collect-all yt_dlp \
   --add-binary "$ROOT/assets/ffmpeg:assets" \
   --distpath dist \
@@ -27,4 +27,4 @@ fi
   --specpath build/pyinstaller \
   app.py
 
-echo "Built: $ROOT/dist/YouTubeToMP3"
+echo "Built: $ROOT/dist/myytai"

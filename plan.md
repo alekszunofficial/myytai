@@ -56,11 +56,12 @@ audio, converts it to MP3, and ships as a standalone executable with Python,
 15. `README.md`: usage, rebuild steps, supplying a custom FFmpeg.
 
 ## Status
+- App is named **Myytai**; Windows executable is `myytai.exe`.
 - Phases 0-4 done: CPython 3.13 venv, scaffold, core + GUI, FFmpeg fetched.
-- Phase 5 done for Linux: `dist/YouTubeToMP3` builds and launches.
+- Phase 5 done for Linux: `dist/myytai` builds, launches, and passes `--selftest`.
 - Phase 6 done: unit tests pass and the network download test produces an MP3.
-- Remaining: run `build\build_windows.bat` on a Windows host to produce and
-  verify `dist\YouTubeToMP3.exe`.
+- Windows build runs in GitHub Actions (`windows-latest`) and publishes
+  `myytai.exe` to a GitHub Release on `v*` tags.
 
 ## Next immediate action
-- Windows build/verification, then optional polish (app icon, ffprobe bundling).
+- Push `main` and tag `v1.0.0`; confirm the Actions build and Release artifact.

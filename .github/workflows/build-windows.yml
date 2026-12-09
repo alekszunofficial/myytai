@@ -1,0 +1,57 @@
+name: build-windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Create virtualenv and install dependencies
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+      - name: Build executable (fetches FFmpeg)
+        shell: cmd
+        run: build\build_windows.bat
+
+      - name: Self-test frozen executable
+        shell: cmd
+        run: python -c "import subprocess,sys; sys.exit(subprocess.run([r'dist\myytai.exe', '--selftest']).returncode)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: myytai-windows
+          path: dist\myytai.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Myytai ${{ github.ref_name }}
+          files: dist\myytai.exe
+          fail_on_unmatched_files: true
+          body: |
+            Download **myytai.exe** and double-click it.
+
+            On first launch Windows may show **"Windows protected your PC"**:
+            click **More info -> Run anyway**.

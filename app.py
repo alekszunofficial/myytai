@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import os
 import queue
+import subprocess
+import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -17,7 +19,7 @@ POLL_MS = 100
 class DownloaderApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
-        self.title("YouTube \u2192 MP3 Downloader")
+        self.title("Myytai \u2014 YouTube to MP3")
         self.minsize(560, 220)
         self.resizable(True, False)
 
@@ -171,7 +173,41 @@ class DownloaderApp(tk.Tk):
         self.status_var.set(message)
 
 
-def main() -> None:
+def _safe_print(message: str) -> None:
+    stream = sys.stdout or sys.stderr
+    if stream is not None:
+        try:
+            print(message, file=stream)
+        except Exception:
+            pass
+
+
+def selftest() -> int:
+    """Headless check used by CI to validate a frozen build."""
+    try:
+        import yt_dlp
+
+        ffmpeg = core.locate_ffmpeg()
+        result = subprocess.run(
+            [ffmpeg, "-version"], capture_output=True, text=True, timeout=20
+        )
+        if result.returncode != 0:
+            raise RuntimeError(f"FFmpeg exited with {result.returncode}")
+    except Exception as exc:  # noqa: BLE001 - selftest reports any failure
+        _safe_print(f"selftest failed: {exc}")
+        return 1
+
+    _safe_print(f"Python {sys.version.split()[0]}")
+    _safe_print(f"yt-dlp {yt_dlp.version.__version__}")
+    _safe_print(f"FFmpeg {ffmpeg}")
+    _safe_print("selftest OK")
+    return 0
+
+
+def main(argv=None) -> None:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--selftest" in args:
+        raise SystemExit(selftest())
     DownloaderApp().mainloop()
 
 

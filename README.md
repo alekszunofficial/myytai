@@ -1,54 +1,74 @@
-# YouTube to MP3
+# Myytai
 
-A small cross-platform desktop app (Python + Tkinter) that downloads a YouTube
-video's audio and saves it as an MP3. It ships as a single-click executable with
-Python, `yt-dlp`, and FFmpeg bundled, so end users install nothing.
+A small desktop app that downloads a YouTube video's audio and saves it as an
+MP3. It is packaged as a single-click Windows executable (`myytai.exe`) with
+Python, `yt-dlp`, and FFmpeg bundled, so the person using it installs nothing.
 
-## Features
+## For recipients (no technical steps)
 
-- Paste a URL, choose an output filename and folder, click **Download MP3**.
-- Live progress bar and a Cancel button.
-- FFmpeg and `yt-dlp` are bundled into the executable.
-- Works offline after the executable is built (network is only needed to
-  download the video itself).
+1. Download **`myytai.exe`**.
+2. Double-click it.
+3. Paste a YouTube URL, choose a filename and folder, click **Download MP3**.
 
-## Requirements (for building only)
+There is no installation and no command line. On first launch Windows may show
+**"Windows protected your PC"**: click **More info -> Run anyway**. Some
+antivirus tools may also warn about unsigned executables; allow it once.
 
-- Python 3.12 or 3.13 (standard, non-free-threaded build).
-- Network access to `pip` and to the FFmpeg release mirror.
-- PyInstaller cannot cross-compile: build the Windows `.exe` on Windows and the
-  Linux binary on Linux.
+## How the Windows build is produced
 
-## Build (Linux)
+Building is done in the cloud by GitHub Actions on `windows-latest`, so no
+Windows machine is required.
+
+### Release a new version
 
 ```bash
-# One-time setup
-python3.13 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-
-# Fetch FFmpeg into assets/ (skipped if already present)
-./build/fetch_ffmpeg.sh
-
-# Build the single-file executable
-./build/build_linux.sh
-# -> dist/YouTubeToMP3
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
-## Build (Windows)
+Pushing a `v*` tag triggers `.github/workflows/build-windows.yml`, which:
+
+1. creates a Python 3.13 virtualenv and installs `requirements.txt`,
+2. runs `build/build_windows.bat` (fetches FFmpeg, runs PyInstaller),
+3. runs `myytai.exe --selftest`,
+4. uploads the artifact and attaches `myytai.exe` to the GitHub Release.
+
+The download link is on the repository's **Releases** page.
+
+You can also run the workflow manually from the **Actions** tab
+(`workflow_dispatch`).
+
+## Build locally
+
+### Linux
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+./build/fetch_ffmpeg.sh
+./build/build_linux.sh        # -> dist/myytai
+```
+
+### Windows
 
 ```bat
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-build\build_windows.bat
-REM -> dist\YouTubeToMP3.exe
+build\build_windows.bat       # -> dist\myytai.exe
 ```
 
-`build_windows.bat` fetches `assets\ffmpeg.exe` automatically if missing.
+`build_windows.bat` fetches `assets\ffmpeg.exe` automatically if it is missing.
 
 ## Run from source
 
 ```bash
 .venv/bin/python app.py
+```
+
+Headless health check (used by CI):
+
+```bash
+.venv/bin/python app.py --selftest
 ```
 
 ## FFmpeg
@@ -60,20 +80,23 @@ from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) into `assets/`:
 - Windows: `assets/ffmpeg.exe`
 
 To use a different build, set `FFMPEG_URL` when running the fetch script, or
-place the binary in `assets/` yourself. At runtime `core.locate_ffmpeg()` prefers
-the bundled copy, then falls back to `PATH`.
+place the binary in `assets/` yourself. At runtime `core.locate_ffmpeg()`
+prefers the bundled copy, then falls back to `PATH`.
 
 ## Updating yt-dlp
 
-`yt-dlp` is pinned in `requirements.txt` and bundled at build time. To update:
+`yt-dlp` is pinned in `requirements.txt` and bundled at build time. A frozen
+one-file executable cannot self-update, so when downloads start failing:
 
 ```bash
 .venv/bin/python -m pip install -U yt-dlp
 .venv/bin/python -m pip freeze | grep -i '^yt-dlp==' > requirements.txt
-./build/build_linux.sh
+git commit -am "Bump yt-dlp"
+git tag v1.0.1
+git push origin main --tags
 ```
 
-A frozen one-file executable cannot self-update, so ship a new executable.
+A new `myytai.exe` is published automatically.
 
 ## Tests
 
@@ -94,11 +117,12 @@ environments):
 ## Project layout
 
 ```
-app.py              Tkinter GUI and entry point
-core.py             download/convert logic (GUI-free, testable)
-assets/             FFmpeg binaries (fetched, git-ignored)
-build/              FFmpeg fetch + PyInstaller build scripts
-tests/              offline unit tests + network smoke test
-plan.md             phased implementation plan
-requirements.txt    pinned build dependencies
+app.py                    Tkinter GUI, entry point, --selftest
+core.py                   download/convert logic (GUI-free, testable)
+assets/                   FFmpeg binaries (fetched) + app icon
+build/                    FFmpeg fetch + PyInstaller build scripts
+.github/workflows/        Windows cloud build
+tests/                    offline unit tests + network smoke test
+plan.md                   phased implementation plan
+requirements.txt          pinned build dependencies
 ```
