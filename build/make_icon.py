@@ -103,10 +103,11 @@ def main():
     ico_path = os.path.join(assets, "icon.ico")
     icon.save(ico_path, format="ICO", sizes=ICO_SIZES)
     icon.resize((512, 512), Image.LANCZOS).save(os.path.join(assets, "icon_preview.png"))
+    icon.resize((128, 128), Image.LANCZOS).save(os.path.join(assets, "icon_128.png"))
 
     contact_sheet(icon).save("/tmp/icon_contact.png")
     print(f"Wrote {ico_path}")
-    print("Wrote assets/icon_preview.png and /tmp/icon_contact.png")
+    print("Wrote assets/icon_preview.png, assets/icon_128.png and /tmp/icon_contact.png")
 
 
 if __name__ == "__main__":

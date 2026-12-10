@@ -22,6 +22,9 @@ fi
   --name myytai \
   --collect-all yt_dlp \
   --add-binary "$ROOT/assets/ffmpeg:assets" \
+  --add-data "$ROOT/assets/icon.ico:assets" \
+  --add-data "$ROOT/assets/icon_preview.png:assets" \
+  --add-data "$ROOT/assets/icon_128.png:assets" \
   --distpath dist \
   --workpath build/pyinstaller \
   --specpath build/pyinstaller \

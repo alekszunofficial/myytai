@@ -99,8 +99,10 @@ script and regenerate:
 .venv/bin/python build/make_icon.py
 ```
 
-The script writes `assets/icon.ico`, `assets/icon_preview.png`, and a size-strip
-preview at `/tmp/icon_contact.png`.
+The script writes `assets/icon.ico`, `assets/icon_preview.png`,
+`assets/icon_128.png` (the in-app header logo), and a size-strip preview at
+`/tmp/icon_contact.png`. All icon files are bundled into the executable, so the
+window/title-bar icon and header logo also appear in frozen builds.
 
 ## Updating yt-dlp
 

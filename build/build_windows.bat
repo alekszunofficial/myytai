@@ -21,6 +21,9 @@ if not exist .venv\Scripts\python.exe (
   --icon "%CD%\assets\icon.ico" ^
   --collect-all yt_dlp ^
   --add-binary "%CD%\assets\ffmpeg.exe;assets" ^
+  --add-data "%CD%\assets\icon.ico;assets" ^
+  --add-data "%CD%\assets\icon_preview.png;assets" ^
+  --add-data "%CD%\assets\icon_128.png;assets" ^
   --distpath dist ^
   --workpath build\pyinstaller ^
   --specpath build\pyinstaller ^

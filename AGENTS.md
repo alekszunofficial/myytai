@@ -11,7 +11,9 @@ video's audio and saves it as MP3. The Windows release is a single self-containe
 - `core.py` — GUI-free download/convert logic (FFmpeg lookup, timestamp parsing,
   yt-dlp options, range cutting, progress, cancellation). Keep it importable
   without Tk.
-- `build/make_icon.py` — regenerates `assets/icon.ico` (needs Pillow; build-only).
+- `build/make_icon.py` — regenerates `assets/icon.ico`, `icon_preview.png`, and
+  `icon_128.png` (needs Pillow; build-only). The icon files are bundled at build
+  time and loaded via `core.resource_path()` for the title-bar icon and header.
 - `build/fetch_ffmpeg.{sh,ps1}` — download static FFmpeg into `assets/`.
 - `build/build_linux.sh`, `build/build_windows.bat` — PyInstaller builds.
 - `.github/workflows/build-windows.yml` — cloud Windows build + Release.
