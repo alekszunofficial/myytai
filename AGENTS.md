@@ -8,8 +8,9 @@ video's audio and saves it as MP3. The Windows release is a single self-containe
 
 ## Key files
 - `app.py` — Tkinter GUI, entry point, and headless `--selftest` mode.
-- `core.py` — GUI-free download/convert logic (FFmpeg lookup, yt-dlp options,
-  progress, cancellation). Keep it importable without Tk.
+- `core.py` — GUI-free download/convert logic (FFmpeg lookup, timestamp parsing,
+  yt-dlp options, range cutting, progress, cancellation). Keep it importable
+  without Tk.
 - `build/make_icon.py` — regenerates `assets/icon.ico` (needs Pillow; build-only).
 - `build/fetch_ffmpeg.{sh,ps1}` — download static FFmpeg into `assets/`.
 - `build/build_linux.sh`, `build/build_windows.bat` — PyInstaller builds.
@@ -56,7 +57,11 @@ The Windows exe is built in the cloud; it cannot be cross-compiled from Linux.
 - **Threading:** downloads run in a worker thread; update the Tk UI only through
   the `queue` + `after()` polling pattern in `app.py`.
 - **Audio conversion:** rely on yt-dlp's `FFmpegExtractAudio` postprocessor
-  (`core.build_options`), not manual subprocess calls.
+  (`core.build_options`), not manual subprocess calls. Song cutting uses
+  yt-dlp's `download_ranges` (via `yt_dlp.utils.download_range_func`) with
+  `force_keyframes_at_cuts`, which downloads only the requested section with
+  FFmpeg. `core.download()` sets `FFmpegPostProcessor._ffmpeg_location` (a
+  contextvar) because partial downloads ignore the `ffmpeg_location` option.
 - **Filenames:** user output names are sanitized by `core.sanitize_name()` so the
   expected `.mp3` path matches what yt-dlp writes.
 

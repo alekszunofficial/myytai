@@ -42,6 +42,56 @@ class BuildOptionsTests(unittest.TestCase):
         opts = core.build_options("x", "/tmp", "/tmp/ffmpeg", progress_hook=hook)
         self.assertEqual(opts["progress_hooks"], [hook])
 
+    def test_no_cut_has_no_download_ranges(self):
+        opts = core.build_options("x", "/tmp", "/tmp/ffmpeg")
+        self.assertNotIn("download_ranges", opts)
+        self.assertNotIn("force_keyframes_at_cuts", opts)
+
+    def test_cut_builds_download_range(self):
+        opts = core.build_options(
+            "x", "/tmp", "/tmp/ffmpeg", start_time=30, end_time=45
+        )
+        ranges = list(opts["download_ranges"]({"duration": 200}, None))
+        self.assertEqual(ranges, [{"start_time": 30.0, "end_time": 45.0}])
+        self.assertTrue(opts["force_keyframes_at_cuts"])
+
+    def test_cut_without_end_runs_to_song_end(self):
+        opts = core.build_options("x", "/tmp", "/tmp/ffmpeg", start_time=30)
+        ranges = list(opts["download_ranges"]({"duration": 200}, None))
+        self.assertEqual(ranges, [{"start_time": 30.0, "end_time": float("inf")}])
+
+    def test_cut_without_start_begins_at_zero(self):
+        opts = core.build_options("x", "/tmp", "/tmp/ffmpeg", end_time=45)
+        ranges = list(opts["download_ranges"]({"duration": 200}, None))
+        self.assertEqual(ranges, [{"start_time": 0.0, "end_time": 45.0}])
+
+    def test_invalid_cut_order_rejected(self):
+        with self.assertRaises(ValueError):
+            core.build_options(
+                "x", "/tmp", "/tmp/ffmpeg", start_time=45, end_time=30
+            )
+
+
+class ParseTimestampTests(unittest.TestCase):
+    def test_blank_is_none(self):
+        self.assertIsNone(core.parse_timestamp(""))
+        self.assertIsNone(core.parse_timestamp("   "))
+
+    def test_plain_seconds(self):
+        self.assertEqual(core.parse_timestamp("90"), 90.0)
+        self.assertEqual(core.parse_timestamp("90.5"), 90.5)
+
+    def test_minutes_and_hours(self):
+        self.assertEqual(core.parse_timestamp("1:30"), 90.0)
+        self.assertEqual(core.parse_timestamp("0:01:30"), 90.0)
+        self.assertEqual(core.parse_timestamp(" 1:30.5 "), 90.5)
+
+    def test_invalid_values(self):
+        for text in ("abc", "1:xx", "1:2:3:4", "1:75", "-1", "1::30"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    core.parse_timestamp(text)
+
 
 class ProgressTests(unittest.TestCase):
     def test_percent(self):

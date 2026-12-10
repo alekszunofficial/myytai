@@ -20,7 +20,7 @@ class DownloaderApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Myytai \u2014 YouTube to MP3")
-        self.minsize(560, 220)
+        self.minsize(560, 260)
         self.resizable(True, False)
 
         self.events: "queue.Queue[tuple]" = queue.Queue()
@@ -51,15 +51,29 @@ class DownloaderApp(tk.Tk):
         )
 
         self.progress = ttk.Progressbar(self, mode="determinate", maximum=100)
-        self.progress.grid(row=3, column=0, columnspan=3, sticky="ew", **pad)
+        self.progress.grid(row=4, column=0, columnspan=3, sticky="ew", **pad)
+
+        self.cut_var = tk.BooleanVar(value=False)
+        cut_frame = ttk.Frame(self)
+        cut_frame.grid(row=3, column=0, columnspan=3, sticky="w", **pad)
+        ttk.Checkbutton(
+            cut_frame, text="Song cut", variable=self.cut_var, command=self._toggle_cut
+        ).pack(side="left")
+        ttk.Label(cut_frame, text="Start:").pack(side="left", padx=(12, 4))
+        self.start_entry = ttk.Entry(cut_frame, width=10, state="disabled")
+        self.start_entry.pack(side="left")
+        ttk.Label(cut_frame, text="End:").pack(side="left", padx=(12, 4))
+        self.end_entry = ttk.Entry(cut_frame, width=10, state="disabled")
+        self.end_entry.pack(side="left")
+        ttk.Label(cut_frame, text="(mm:ss or hh:mm:ss)").pack(side="left", padx=(8, 0))
 
         self.status_var = tk.StringVar(value="Ready")
         ttk.Label(self, textvariable=self.status_var, foreground="#1a4f8a").grid(
-            row=4, column=0, columnspan=3, sticky="w", **pad
+            row=5, column=0, columnspan=3, sticky="w", **pad
         )
 
         buttons = ttk.Frame(self)
-        buttons.grid(row=5, column=0, columnspan=3, pady=(0, 10))
+        buttons.grid(row=6, column=0, columnspan=3, pady=(0, 10))
         self.download_btn = ttk.Button(buttons, text="Download MP3", command=self._start)
         self.download_btn.pack(side="left", padx=6)
         self.cancel_btn = ttk.Button(
@@ -75,6 +89,11 @@ class DownloaderApp(tk.Tk):
             self.dir_entry.delete(0, tk.END)
             self.dir_entry.insert(0, chosen)
 
+    def _toggle_cut(self) -> None:
+        state = "normal" if self.cut_var.get() else "disabled"
+        self.start_entry.configure(state=state)
+        self.end_entry.configure(state=state)
+
     def _start(self) -> None:
         url = self.url_entry.get().strip()
         name = self.name_entry.get().strip()
@@ -87,18 +106,54 @@ class DownloaderApp(tk.Tk):
             messagebox.showwarning("Input required", "Please enter an output filename.")
             return
 
+        start_time = None
+        end_time = None
+        if self.cut_var.get():
+            try:
+                start_time = core.parse_timestamp(self.start_entry.get())
+                end_time = core.parse_timestamp(self.end_entry.get())
+            except ValueError as exc:
+                messagebox.showwarning("Invalid time", str(exc))
+                return
+            if start_time is None and end_time is None:
+                messagebox.showwarning(
+                    "Invalid time", "Enter a start and/or end time to cut."
+                )
+                return
+            if (
+                start_time is not None
+                and end_time is not None
+                and end_time <= start_time
+            ):
+                messagebox.showwarning(
+                    "Invalid time", "End time must be after start time."
+                )
+                return
+
         self.progress.configure(mode="determinate", value=0)
-        self._set_status("Starting\u2026")
+        if self.cut_var.get():
+            self._set_status("Downloading selected section\u2026")
+        else:
+            self._set_status("Starting\u2026")
         self.download_btn.configure(state="disabled")
         self.cancel_btn.configure(state="normal")
 
         self.cancel_event = threading.Event()
         self.worker = threading.Thread(
-            target=self._run_download, args=(url, name, out_dir), daemon=True
+            target=self._run_download,
+            args=(url, name, out_dir, start_time, end_time),
+            daemon=True,
         )
         self.worker.start()
 
-    def _run_download(self, url: str, name: str, out_dir: str) -> None:
+    def _run_download(
+        self,
+        url: str,
+        name: str,
+        out_dir: str,
+        start_time: float | None,
+        end_time: float | None,
+    ) -> None:
         def on_progress(event: dict) -> None:
             self.events.put(("progress", event))
 
@@ -109,6 +164,8 @@ class DownloaderApp(tk.Tk):
                 out_dir,
                 progress_cb=on_progress,
                 cancel_event=self.cancel_event,
+                start_time=start_time,
+                end_time=end_time,
             )
         except Exception as exc:  # noqa: BLE001 - report any failure to the UI
             self.events.put(("error", str(exc)))

@@ -10,6 +10,11 @@ Python, `yt-dlp`, and FFmpeg bundled, so the person using it installs nothing.
 2. Double-click it.
 3. Paste a YouTube URL, choose a filename and folder, click **Download MP3**.
 
+To save only part of the song, tick **Song cut** and enter a **Start** and/or
+**End** time. Times accept `SS`, `MM:SS`, or `HH:MM:SS` (e.g. `90`, `1:30`,
+`0:01:30`). Leave Start blank to begin at 0 and End blank to play to the end;
+only the requested section is downloaded.
+
 There is no installation and no command line. On first launch Windows may show
 **"Windows protected your PC"**: click **More info -> Run anyway**. Some
 antivirus tools may also warn about unsigned executables; allow it once.
