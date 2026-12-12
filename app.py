@@ -38,6 +38,13 @@ class DownloaderApp(tk.Tk):
         self.cancel_event: threading.Event | None = None
         self.worker: threading.Thread | None = None
 
+        self._duration: float | None = None
+        self._duration_url: str | None = None
+        self._duration_gen = 0
+        self._timeline_start = 0.0
+        self._timeline_end = 0.0
+        self._drag_handle: str | None = None
+
         self._logo_photo: tk.PhotoImage | None = None
         self._font_family = "TkDefaultFont"
         self._configure_style()
@@ -267,6 +274,8 @@ class DownloaderApp(tk.Tk):
         ttk.Label(body, text="YouTube URL:").grid(row=0, column=0, sticky="e", **pad)
         self.url_entry = ttk.Entry(body, width=60)
         self.url_entry.grid(row=0, column=1, columnspan=2, sticky="ew", **pad)
+        self.url_entry.bind("<Return>", self._on_url_changed)
+        self.url_entry.bind("<FocusOut>", self._on_url_changed)
 
         ttk.Label(body, text="Output filename:").grid(
             row=1, column=0, sticky="e", **pad
@@ -288,7 +297,7 @@ class DownloaderApp(tk.Tk):
             maximum=100,
             style="Blue.Horizontal.TProgressbar",
         )
-        self.progress.grid(row=4, column=0, columnspan=3, sticky="ew", **pad)
+        self.progress.grid(row=5, column=0, columnspan=3, sticky="ew", **pad)
 
         self.cut_var = tk.BooleanVar(value=False)
         cut_frame = ttk.Frame(body)
@@ -305,14 +314,32 @@ class DownloaderApp(tk.Tk):
         ttk.Label(cut_frame, text="(mm:ss or hh:mm:ss)", style="Muted.TLabel").pack(
             side="left", padx=(8, 0)
         )
+        for entry in (self.start_entry, self.end_entry):
+            entry.bind("<Return>", self._on_entry_edited)
+            entry.bind("<FocusOut>", self._on_entry_edited)
+
+        self.timeline = tk.Canvas(
+            body,
+            height=64,
+            bg=FIELD,
+            bd=0,
+            highlightthickness=1,
+            highlightbackground=BORDER,
+        )
+        self.timeline.grid(row=4, column=0, columnspan=3, sticky="ew", padx=8, pady=(0, 6))
+        self.timeline.bind("<Configure>", self._draw_timeline)
+        self.timeline.bind("<Button-1>", self._on_timeline_press)
+        self.timeline.bind("<B1-Motion>", self._on_timeline_drag)
+        self.timeline.bind("<ButtonRelease-1>", self._on_timeline_release)
+        self.timeline.grid_remove()
 
         self.status_var = tk.StringVar(value="Ready")
         ttk.Label(body, textvariable=self.status_var, style="Status.TLabel").grid(
-            row=5, column=0, columnspan=3, sticky="w", **pad
+            row=6, column=0, columnspan=3, sticky="w", **pad
         )
 
         buttons = ttk.Frame(body)
-        buttons.grid(row=6, column=0, columnspan=3, pady=(0, 4))
+        buttons.grid(row=7, column=0, columnspan=3, pady=(0, 4))
         self.download_btn = ttk.Button(
             buttons, text="Download MP3", command=self._start, style="Primary.TButton"
         )
@@ -331,9 +358,223 @@ class DownloaderApp(tk.Tk):
             self.dir_entry.insert(0, chosen)
 
     def _toggle_cut(self) -> None:
-        state = "normal" if self.cut_var.get() else "disabled"
+        on = self.cut_var.get()
+        state = "normal" if on else "disabled"
         self.start_entry.configure(state=state)
         self.end_entry.configure(state=state)
+        if on:
+            self.timeline.grid()
+            self._ensure_duration(force=True)
+            self._draw_timeline()
+        else:
+            self.timeline.grid_remove()
+            self._drag_handle = None
+
+    def _on_url_changed(self, event: tk.Event | None = None) -> None:
+        if self.cut_var.get():
+            self._ensure_duration()
+
+    def _ensure_duration(self, force: bool = False) -> None:
+        url = self.url_entry.get().strip()
+        if not url:
+            return
+        if url == self._duration_url:
+            if self._duration is not None:
+                self._sync_entries_from_timeline()
+                self._draw_timeline()
+                return
+            if not force:
+                return
+
+        self._duration_gen += 1
+        gen = self._duration_gen
+        self._set_status("Loading timeline\u2026")
+        threading.Thread(
+            target=self._load_duration, args=(gen, url), daemon=True
+        ).start()
+
+    def _load_duration(self, gen: int, url: str) -> None:
+        try:
+            seconds = core.fetch_duration(url)
+        except Exception as exc:  # noqa: BLE001 - report any failure to the UI
+            self.events.put(("duration_error", (gen, url, str(exc))))
+        else:
+            self.events.put(("duration", (gen, url, seconds)))
+
+    def _handle_duration(self, gen: int, url: str, seconds) -> None:
+        if gen != self._duration_gen or url != self.url_entry.get().strip():
+            return
+        if not self.cut_var.get():
+            return
+        if not seconds or seconds <= 0:
+            self._handle_duration_error(gen, url, "Could not determine song length.")
+            return
+
+        self._duration = float(seconds)
+        self._duration_url = url
+        self._timeline_start = 0.0
+        self._timeline_end = self._duration
+        self._sync_entries_from_timeline()
+        self.timeline.grid()
+        self._draw_timeline()
+        self._set_status("Ready")
+
+    def _handle_duration_error(self, gen: int, url: str, message: str) -> None:
+        if gen != self._duration_gen or url != self.url_entry.get().strip():
+            return
+        self._duration = None
+        self._duration_url = url
+        self._set_status(f"Timeline unavailable: {message}")
+        self._draw_timeline()
+
+    @staticmethod
+    def _set_entry_text(entry: ttk.Entry, text: str) -> None:
+        state = entry.cget("state")
+        entry.configure(state="normal")
+        entry.delete(0, tk.END)
+        entry.insert(0, text)
+        entry.configure(state=state)
+
+    def _sync_entries_from_timeline(self) -> None:
+        if self._duration is None:
+            return
+        self._set_entry_text(self.start_entry, core.format_timestamp(self._timeline_start))
+        self._set_entry_text(self.end_entry, core.format_timestamp(self._timeline_end))
+
+    def _on_entry_edited(self, event: tk.Event | None = None) -> None:
+        if not self.cut_var.get() or self._duration is None:
+            return
+        try:
+            start = core.parse_timestamp(self.start_entry.get())
+            end = core.parse_timestamp(self.end_entry.get())
+        except ValueError:
+            return
+        start = 0.0 if start is None else start
+        end = self._duration if end is None else end
+        start = max(0.0, min(start, self._duration))
+        end = max(0.0, min(end, self._duration))
+        if end <= start:
+            return
+        self._timeline_start = start
+        self._timeline_end = end
+        self._draw_timeline()
+
+    @staticmethod
+    def _timeline_x(seconds: float, duration: float, width: int, pad: int = 22) -> float:
+        frac = max(0.0, min(1.0, seconds / duration))
+        return pad + frac * (width - 2 * pad)
+
+    def _draw_timeline(self, event: tk.Event | None = None) -> None:
+        canvas = self.timeline
+        canvas.delete("all")
+        width = canvas.winfo_width()
+        height = canvas.winfo_height()
+        if width <= 1:
+            return
+
+        pad = 22
+        mid_y = max(1, height - 22)
+        left = pad
+        right = width - pad
+        if right <= left:
+            return
+
+        canvas.create_line(
+            left, mid_y, right, mid_y, fill=BORDER, width=4, capstyle="round"
+        )
+
+        duration = self._duration
+        if not duration or duration <= 0:
+            canvas.create_text(
+                width // 2,
+                mid_y - 16,
+                text="Enter times manually",
+                fill=MUTED,
+                font=(self._font_family, 9),
+            )
+            return
+
+        xs = self._timeline_x(self._timeline_start, duration, width, pad)
+        xe = self._timeline_x(self._timeline_end, duration, width, pad)
+        canvas.create_line(xs, mid_y, xe, mid_y, fill=ACCENT, width=4, capstyle="round")
+
+        radius = 7
+        for x, value in (
+            (xs, self._timeline_start),
+            (xe, self._timeline_end),
+        ):
+            canvas.create_oval(
+                x - radius,
+                mid_y - radius,
+                x + radius,
+                mid_y + radius,
+                fill=ACCENT,
+                outline=BG,
+                width=2,
+            )
+            label_x = max(18, min(width - 18, x))
+            canvas.create_text(
+                label_x,
+                mid_y - 20,
+                text=core.format_timestamp(value),
+                fill=TEXT,
+                font=(self._font_family, 9),
+            )
+
+    def _timeline_time_at(self, x: int) -> float:
+        if not self._duration:
+            return 0.0
+        width = self.timeline.winfo_width()
+        pad = 22
+        span = width - 2 * pad
+        if span <= 0:
+            return 0.0
+        frac = max(0.0, min(1.0, (x - pad) / span))
+        return frac * self._duration
+
+    def _on_timeline_press(self, event: tk.Event) -> None:
+        if not self._duration:
+            return
+        width = self.timeline.winfo_width()
+        xs = self._timeline_x(self._timeline_start, self._duration, width)
+        xe = self._timeline_x(self._timeline_end, self._duration, width)
+        self._drag_handle = "start" if abs(event.x - xs) <= abs(event.x - xe) else "end"
+        self._on_timeline_drag(event)
+
+    def _on_timeline_drag(self, event: tk.Event) -> None:
+        if not self._duration or self._drag_handle is None:
+            return
+        value = self._timeline_time_at(event.x)
+        gap = max(0.1, min(1.0, self._duration * 0.01))
+        if self._drag_handle == "start":
+            self._timeline_start = max(
+                0.0, min(value, self._timeline_end - gap)
+            )
+        else:
+            self._timeline_end = min(
+                self._duration, max(value, self._timeline_start + gap)
+            )
+        self._sync_entries_from_timeline()
+        self._draw_timeline()
+
+    def _on_timeline_release(self, event: tk.Event) -> None:
+        self._drag_handle = None
+
+    def _clear_inputs(self) -> None:
+        self.url_entry.delete(0, tk.END)
+        self.name_entry.delete(0, tk.END)
+        self._duration_gen += 1
+        self._duration = None
+        self._duration_url = None
+        self._timeline_start = 0.0
+        self._timeline_end = 0.0
+        self._drag_handle = None
+        self.cut_var.set(False)
+        self._set_entry_text(self.start_entry, "")
+        self._set_entry_text(self.end_entry, "")
+        self._toggle_cut()
+        self.timeline.delete("all")
+        self.url_entry.focus_set()
 
     def _start(self) -> None:
         url = self.url_entry.get().strip()
@@ -356,7 +597,19 @@ class DownloaderApp(tk.Tk):
             except ValueError as exc:
                 messagebox.showwarning("Invalid time", str(exc))
                 return
-            if start_time is None and end_time is None:
+            full_range = (
+                self._duration is not None
+                and start_time is not None
+                and end_time is not None
+                and start_time <= 0.0
+                and end_time >= self._duration - 0.5
+            )
+            if full_range:
+                # The whole song is selected; download it normally to avoid an
+                # unnecessary re-encode through the range path.
+                start_time = None
+                end_time = None
+            if start_time is None and end_time is None and not full_range:
                 messagebox.showwarning(
                     "Invalid time", "Enter a start and/or end time to cut."
                 )
@@ -372,7 +625,7 @@ class DownloaderApp(tk.Tk):
                 return
 
         self.progress.configure(mode="determinate", value=0)
-        if self.cut_var.get():
+        if start_time is not None or end_time is not None:
             self._set_status("Downloading selected section\u2026")
         else:
             self._set_status("Starting\u2026")
@@ -438,6 +691,7 @@ class DownloaderApp(tk.Tk):
             self.progress.configure(value=100)
             self._finish()
             self._set_status(f"Saved: {payload}")
+            self._clear_inputs()
             messagebox.showinfo("Download complete", f"Saved MP3 to:\n{payload}")
         elif kind == "error":
             self._finish()
@@ -447,6 +701,10 @@ class DownloaderApp(tk.Tk):
             self._finish()
             self.progress.configure(value=0)
             self._set_status("Cancelled")
+        elif kind == "duration":
+            self._handle_duration(*payload)
+        elif kind == "duration_error":
+            self._handle_duration_error(*payload)
 
     def _handle_progress(self, event: dict) -> None:
         status = event.get("status")

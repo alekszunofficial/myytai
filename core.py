@@ -102,6 +102,47 @@ def parse_timestamp(text: str) -> Optional[float]:
     return seconds
 
 
+def format_timestamp(seconds: Optional[float]) -> str:
+    """Format a duration in seconds as ``HH:MM:SS`` for display.
+
+    ``None``, negative, and non-finite values are treated as zero.
+    """
+    try:
+        total = int(float(seconds))  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        total = 0
+    if total < 0:
+        total = 0
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+
+def fetch_duration(url: str) -> Optional[float]:
+    """Look up a video's length in seconds without downloading it.
+
+    Returns ``None`` when the metadata has no duration. Network or extraction
+    errors propagate to the caller so the UI can report them.
+    """
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "skip_download": True,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if not info:
+        return None
+    if "entries" in info:
+        entries = info.get("entries") or []
+        info = entries[0] if entries else None
+        if not info:
+            return None
+    duration = info.get("duration")
+    return float(duration) if duration is not None else None
+
+
 def _cut_range(
     start_time: Optional[float], end_time: Optional[float]
 ) -> Optional[tuple[float, float]]:

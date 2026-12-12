@@ -72,6 +72,41 @@ class BuildOptionsTests(unittest.TestCase):
             )
 
 
+class FormatTimestampTests(unittest.TestCase):
+    def test_formats_hms(self):
+        self.assertEqual(core.format_timestamp(0), "00:00:00")
+        self.assertEqual(core.format_timestamp(90), "00:01:30")
+        self.assertEqual(core.format_timestamp(3661), "01:01:01")
+
+    def test_truncates_and_clamps(self):
+        self.assertEqual(core.format_timestamp(59.9), "00:00:59")
+        self.assertEqual(core.format_timestamp(-5), "00:00:00")
+        self.assertEqual(core.format_timestamp(None), "00:00:00")
+        self.assertEqual(core.format_timestamp(float("inf")), "00:00:00")
+
+
+class FetchDurationTests(unittest.TestCase):
+    def _fake_ydl(self, info):
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.extract_info.return_value = info
+        return fake
+
+    def test_returns_duration_in_seconds(self):
+        fake = self._fake_ydl({"duration": 213.5})
+        with mock.patch("core.yt_dlp.YoutubeDL", return_value=fake):
+            self.assertEqual(core.fetch_duration("https://example.com/v"), 213.5)
+
+    def test_uses_first_playlist_entry(self):
+        fake = self._fake_ydl({"entries": [{"duration": 90}]})
+        with mock.patch("core.yt_dlp.YoutubeDL", return_value=fake):
+            self.assertEqual(core.fetch_duration("https://example.com/v"), 90.0)
+
+    def test_missing_duration_is_none(self):
+        fake = self._fake_ydl({})
+        with mock.patch("core.yt_dlp.YoutubeDL", return_value=fake):
+            self.assertIsNone(core.fetch_duration("https://example.com/v"))
+
+
 class ParseTimestampTests(unittest.TestCase):
     def test_blank_is_none(self):
         self.assertIsNone(core.parse_timestamp(""))
